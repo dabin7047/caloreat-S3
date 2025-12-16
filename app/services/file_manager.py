@@ -8,14 +8,16 @@ from typing import Optional
 class FileManager:
     """
     로컬 파일 시스템 관리 (Local I/O)
-    - 책임: 임시 파일(tmp) 생성, 조회, 삭제 전담
-    - 특징: 비즈니스 로직(ID생성, 리사이징) 몰라야 함, Static Interface 유지
+    -책임: 임시 파일(tmp) 생성, 조회, 삭제 전담
+    -특징: 비즈니스 로직(ID생성, 리사이징) 몰라야 함, Static Interface 유지
     """
 
+    # 리눅스 표준 임시 디렉토리
     TEMP_DIR = (
-        "/tmp/caloreat_images"  # TODO: 환경변수로 변경 필요 (도커파일추가시 경로유연성)
+        "/tmp/caloreat_images" 
     )
-
+    
+    # 
     @classmethod
     def _ensure_dir(cls):
         os.makedirs(cls.TEMP_DIR, exist_ok=True)
@@ -41,7 +43,7 @@ class FileManager:
         FileManager._ensure_dir()
         file_path = os.path.join(FileManager.TEMP_DIR, filename)
 
-        # 현재는 단순 동기 쓰기 (TODO:트래픽 증가 시 Threadpool 적용)
+        
         with open(file_path, "wb") as f:
             f.write(image_data)
         return file_path

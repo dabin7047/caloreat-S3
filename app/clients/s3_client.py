@@ -6,8 +6,6 @@ from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
-# TODO: 추후 트래픽 증가시 upload_file 내부 로직에 run_in_threadpool 적용 고려 (Non-blocking I/O)
-
 
 class S3Client:
     """
@@ -25,7 +23,9 @@ class S3Client:
         aws_secret_access_key=settings.aws_secret_access_key,
         region_name=settings.aws_region,
     )
+    # 업로드 대상 S3 버킷명
     _bucket = settings.s3_bucket_name
+    # AWS 리전 설정
     _region = settings.aws_region
 
     @classmethod
@@ -44,6 +44,7 @@ class S3Client:
         extra_args = {"ContentType": content_type}
 
         try:
+            # 실제 S3 업로드 수행
             cls._client.upload_file(
                 Filename=file_path,
                 Bucket=cls._bucket,
@@ -53,18 +54,31 @@ class S3Client:
         except ClientError as e:
             logger.error(f"S3 upload failed: {e}")
             raise Exception(f"S3 Upload Error: {str(e)}")
-
+        # 업로드 성공 시 URL 반환
         return cls._generate_s3_url(object_name)
 
     @staticmethod
     def delete_file(object_name: str):
         """
         S3 버킷에서 파일 삭제 (Admin)
+
+        staticmethod인 이유?
+        업로드와 동일하게 상태 필요 없음
         """
         try:
             # 클래스 변수 접근을 위해 S3Client._client 사용
             S3Client._client.delete_object(Bucket=S3Client._bucket, Key=object_name)
+        # 삭제 실패 시 로그만 남기고 흐름 중단하지 않음
         except ClientError as e:
             logger.error(f"S3 delete failed: {e}")
             # 필요 시 raise
             pass
+
+# S3 Client를 따로 뺀 이유?
+# AWS는 인프라 관심사, 도메인/서비스와 분리해야 교체,확장 가능
+
+# class/static method 쓰는 이유?
+# state없고, 객체 생성이 불필요하며, 수업시간에 배운 패턴과 호환
+
+# S3Client는 AWS와의 통신만 담당하는 인프라 계층으로,
+# 업로드 로직과 비즈니스 로직을 분리하기 위해 설계

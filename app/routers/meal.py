@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status, UploadFile, File
+from fastapi import APIRouter, Depends, status, UploadFile, File, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,9 @@ from app.services.meal_image import MealImageService
 from app.services.meal_item import MealItemService
 from app.services.meal_log import MealLogService
 
+# 공통 업로드 서비스 (S3 업로드 전용)
+from app.services.upload_service import UploadService
+
 # meal domain ux흐름 일치 엔드포인트끼리 묶음
 # meal_log, meal_item, meal_image
 # 이미지업로드 라우터에서 끝 /db저장 x (v1)
@@ -37,36 +40,44 @@ from app.services.meal_log import MealLogService
 router = APIRouter(prefix="/meals", tags=["Meal"])
 
 
-# 식단이미지 upload -> #TODO: (back-infer) request classification
-# backend 파일 업로드 경로 img -> raw - tmp
-# img 업로드 및 cls
-@router.post("/upload", response_model=MealImageResponse)
-async def upload_image_endpoint(
+# 식단 이미지 업로드 (S3)
+@router.post("/upload")
+async def upload_meal_image_endpoint(
     current_user: User = Depends(get_current_user),
-    file: UploadFile = File(None),
+    file: UploadFile = File(...),
 ):
-    # Service Skeleton 호출
-    detection_result = await MealImageService.image_detection(file, current_user.id)
-    return detection_result
+    """
+    식단 이미지 업로드 API (v1)
 
-    # # TODO: 임시 - Inference or LLM 모듈 호출 & Background Task - S3 저장 구현 필요
-    # return {
-    #     "image_id": "uuid",  # tmp 이미지식별용 프론트 반환 id
-    #     "food_name": "된장찌개",  # response.candidates[0]["label"]
-    #     "candidates": [
-    #         {"label": "된장찌개", "confidence": 0.93},
-    #         {"label": "김치찌개", "confidence": 0.72},
-    #     ],
-    # }
+    [설계 의도]
+    - meal 라우터는 '식단 UX 흐름'의 진입점
+    - 이미지 업로드의 실제 구현(S3, 파일 처리)은
+      공통 UploadService로 위임
+    - 이 단계에서는 DB 저장 / 분석 / inference 하지 않음
+    """
 
+    # 파일 존재 여부 검증
+    if not file or not file.filename:
+        raise HTTPException(status_code=400, detail="업로드할 파일이 없습니다.")
 
-# foodname = front state 값 db 저장x
+    # 이미지 파일 1차 검증
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=400, detail="이미지 파일만 업로드 가능합니다.")
 
+    try:
+        # staticmethod 기반 업로드 서비스 호출
+        # 업로드 전체 흐름을 uplaodservice에 위임
+        upload_result = await UploadService.upload_image(file)
+        return upload_result
 
-# --- input ---
-## meal_image Upload / meal_image.py집합
-# TODO: endpoint authentication 추가 필요 / S3 DDOS 공격 고려
-
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"식단 이미지 업로드 실패: {str(e)}"
+        )
+    
 
 # 사진 재촬영 업로드 - 중복업로드방지
 @router.post("/override/image", response_model=OverrideResponse)
